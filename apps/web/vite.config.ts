@@ -24,7 +24,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ['react', 'react-dom', 'framer-motion'],
-          tfjs: ['@tensorflow/tfjs'],
+          tfjs: ['@tensorflow/tfjs-core', '@tensorflow/tfjs-backend-cpu'],
           firebase: ['firebase/app', 'firebase/auth', 'firebase/messaging'],
           particles: ['@tsparticles/react', '@tsparticles/slim'],
         },

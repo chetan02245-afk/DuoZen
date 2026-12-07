@@ -13,8 +13,6 @@ services:
         value: "false"
       - key: NODE_ENV
         value: production
-      - key: NODE_OPTIONS
-        value: "--max-old-space-size=384"
       - key: SERVE_WEB
         value: "true"
       - key: ENABLE_LOCAL_AUTH

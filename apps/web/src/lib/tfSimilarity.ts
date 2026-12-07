@@ -1,4 +1,5 @@
-import * as tf from '@tensorflow/tfjs';
+import * as tf from '@tensorflow/tfjs-core';
+import '@tensorflow/tfjs-backend-cpu';
 
 const VECTOR_DIM = 256;
 
@@ -48,11 +49,11 @@ export function computeTfSimilarityScore(expected: string, predicted: string): n
     const tB = tf.tensor1d(textToFeatureArray(bNorm));
     const normA = tf.norm(tA);
     const normB = tf.norm(tB);
-    const denom = normA.mul(normB);
+    const denom = tf.mul(normA, normB);
     const denomVal = denom.dataSync()[0] ?? 0;
     if (denomVal === 0) return 0;
 
-    const cosine = tA.dot(tB).div(denom).dataSync()[0] ?? 0;
+    const cosine = tf.div(tf.dot(tA, tB), denom).dataSync()[0] ?? 0;
     return Math.round(Math.max(0, Math.min(100, cosine * 100)));
   });
 }
