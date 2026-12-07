@@ -1,0 +1,26 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+build/
+.turbo/
+.vite/
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Logs & Coverage
+*.log
+coverage/
+.nyc_output/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Prisma generated client & local embedded postgres
+apps/api/src/generated/
+apps/api/.pglite-data/

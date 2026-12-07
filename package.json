@@ -1,0 +1,25 @@
+{
+  "name": "duozen",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DuoZen — Private, real-time two-person interactive entertainment platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@duozen/api",
+    "dev:api:local": "npm run dev:local --workspace=@duozen/api",
+    "dev:web": "npm run dev --workspace=@duozen/web",
+    "dev:admin": "npm run dev --workspace=@duozen/admin",
+    "build": "npm run build --workspace=@duozen/shared && npm run build --workspace=@duozen/api && npm run build --workspace=@duozen/web && npm run build --workspace=@duozen/admin",
+    "typecheck": "npm run typecheck --workspace=@duozen/shared && npm run typecheck --workspace=@duozen/api && npm run typecheck --workspace=@duozen/web && npm run typecheck --workspace=@duozen/admin",
+    "test": "npm run test --workspace=@duozen/shared && npm run test --workspace=@duozen/api && npm run test --workspace=@duozen/web",
+    "db:generate": "npm run db:generate --workspace=@duozen/api",
+    "db:migrate": "npm run db:migrate --workspace=@duozen/api",
+    "db:seed": "npm run db:seed --workspace=@duozen/api"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  online
+  offline
+}
+
+enum DuoStatus {
+  pending
+  active
+  blocked
+  disconnected
+}
+
+enum ConnectionType {
+  friends
+  best_friends
+  couples
+  siblings
+  long_distance
+  other
+}
+
+enum GameType {
+  this_or_that
+  know_me_better
+  whos_more_likely
+  beyond_small_talk
+  daily_drop
+}
+
+enum GameSessionStatus {
+  active
+  completed
+  abandoned
+}
+
+model User {
+  id                     String   @id @default(uuid()) @db.Uuid
+  firebaseUid            String   @unique @map("firebase_uid")
+  email                  String   @unique
+  displayName            String   @map("display_name")
+  profilePicKey          String?  @map("profile_pic_url")
+  status                 UserStatus @default(offline)
+  preferences            Json     @default("{\"theme\":\"dark\",\"lang\":\"en\",\"notif\":true}")
+  fcmToken               String?  @map("fcm_token")
+  deviceFingerprintHash  String?  @map("device_fingerprint_hash")
+  isAdmin                Boolean  @default(false) @map("is_admin")
+  totpSecretEncrypted    String?  @map("totp_secret_encrypted")
+  passwordHash           String?  @map("password_hash")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  duosAsUser1     DuoConnection[] @relation("DuoUser1")
+  duosAsUser2     DuoConnection[] @relation("DuoUser2")
+  createdInvites  Invitation[]    @relation("InviteCreator")
+  usedInvites     Invitation[]    @relation("InviteUser")
+  gameAnswers     GameAnswer[]
+  auditLogs       AuditLog[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @map("user_id") @db.Uuid
+  tokenHash             String   @unique @map("token_hash")
+  familyId              String   @map("family_id") @db.Uuid
+  deviceFingerprintHash String   @map("device_fingerprint_hash")
+  revoked               Boolean  @default(false)
+  expiresAt             DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model DuoConnection {
+  id             String         @id @default(uuid()) @db.Uuid
+  user1Id        String         @map("user1_id") @db.Uuid
+  user2Id        String         @map("user2_id") @db.Uuid
+  status         DuoStatus      @default(active)
+  connectionType ConnectionType @default(friends) @map("connection_type")
+  streakCount    Int            @default(0) @map("streak_count")
+  lastDailyDate  DateTime?      @map("last_daily_date") @db.Date
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user1        User          @relation("DuoUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2        User          @relation("DuoUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+  gameSessions GameSession[]
+
+  @@unique([user1Id, user2Id])
+  @@index([user1Id])
+  @@index([user2Id])
+  @@map("duo_connections")
+}
+
+model Invitation {
+  id             String         @id @default(uuid()) @db.Uuid
+  code           String         @unique
+  createdBy      String         @map("created_by") @db.Uuid
+  connectionType ConnectionType @default(friends) @map("connection_type")
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(6)
+  used           Boolean        @default(false)
+  usedBy         String?        @map("used_by") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  creator User  @relation("InviteCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  accepter User? @relation("InviteUser", fields: [usedBy], references: [id], onDelete: SetNull)
+
+  @@index([createdBy])
+  @@map("invitations")
+}
+
+model GameSession {
+  id             String            @id @default(uuid()) @db.Uuid
+  duoId          String            @map("duo_id") @db.Uuid
+  gameType       GameType          @map("game_type")
+  status         GameSessionStatus @default(active)
+  currentQIndex  Int               @default(0) @map("current_q_index")
+  questions      Json
+  revealed       Boolean           @default(false)
+  sessionKeySalt String            @map("session_key_salt")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  duo     DuoConnection @relation(fields: [duoId], references: [id], onDelete: Cascade)
+  answers GameAnswer[]
+
+  @@index([duoId, gameType, status])
+  @@map("game_sessions")
+}
+
+model GameAnswer {
+  id          String   @id @default(uuid()) @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  questionId  String   @map("question_id")
+  answer      String
+  score       Int?
+  reaction    String?
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId, questionId])
+  @@index([sessionId, questionId])
+  @@map("game_answers")
+}
+
+model Question {
+  id          String   @id
+  gameType    String   @map("game_type")
+  text        String
+  options     Json?
+  category    String
+  sensitivity Int      @default(0)
+  lang        String   @default("en")
+  isPremium   Boolean  @default(false) @map("is_premium")
+  packId      String?  @map("pack_id")
+
+  dailyActivities DailyActivity[]
+
+  @@index([gameType, category, lang])
+  @@map("questions")
+}
+
+model DailyActivity {
+  id         String   @id @default(uuid()) @db.Uuid
+  date       DateTime @unique @db.Date
+  questionId String   @map("question_id")
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@map("daily_activities")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  action        String
+  ipHash        String   @map("ip_hash")
+  userAgentHash String   @map("user_agent_hash")
+  metadata      Json?
+  timestamp     DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, timestamp])
+  @@index([action, timestamp])
+  @@map("audit_log")
+}

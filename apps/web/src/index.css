@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+
+@theme {
+  --color-dz-bg: #0f0f15;
+  --color-dz-surface: #1a1a2e;
+  --color-dz-accent: #9d4edd;
+  --color-dz-accent-soft: #c77dff;
+  --color-dz-pink: #ff79c6;
+  --color-dz-text: #e0def4;
+  --font-display: "Satoshi", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+:root {
+  --dz-bg: #0f0f15;
+  --dz-surface: #1a1a2e;
+  --dz-surface-2: #23233d;
+  --dz-accent: #9d4edd;
+  --dz-accent-soft: #c77dff;
+  --dz-pink: #ff79c6;
+  --dz-text: #e0def4;
+  --dz-muted: #9893b8;
+  --dz-border: rgba(199, 125, 255, 0.16);
+}
+
+[data-theme="light"] {
+  --dz-bg: #f6f4fb;
+  --dz-surface: #ffffff;
+  --dz-surface-2: #ede8f7;
+  --dz-accent: #7b2cbf;
+  --dz-accent-soft: #9d4edd;
+  --dz-pink: #e0569c;
+  --dz-text: #1c182b;
+  --dz-muted: #5c5478;
+  --dz-border: rgba(123, 44, 191, 0.18);
+}
+
+[data-theme="neon"] {
+  --dz-bg: #080810;
+  --dz-surface: #121226;
+  --dz-surface-2: #1c1c3a;
+  --dz-accent: #b5179e;
+  --dz-accent-soft: #f72585;
+  --dz-pink: #4cc9f0;
+  --dz-text: #f3f1ff;
+  --dz-muted: #a9a4d4;
+  --dz-border: rgba(247, 37, 133, 0.25);
+}
+
+[data-theme="ocean"] {
+  --dz-bg: #09131c;
+  --dz-surface: #102131;
+  --dz-surface-2: #173047;
+  --dz-accent: #2ec4b6;
+  --dz-accent-soft: #72efdd;
+  --dz-pink: #ff9f1c;
+  --dz-text: #e6f4f9;
+  --dz-muted: #8ab4c9;
+  --dz-border: rgba(114, 239, 221, 0.2);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--dz-bg);
+  color: var(--dz-text);
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  padding-top: env(safe-area-inset-top);
+}
+
+h1, h2, h3, .font-heading {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+}
+
+.duozen-ring-pulse {
+  animation: pulseRing 1.8s ease-in-out infinite;
+}
