@@ -20,5 +20,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'framer-motion'],
+          tfjs: ['@tensorflow/tfjs'],
+          firebase: ['firebase/app', 'firebase/auth', 'firebase/messaging'],
+          particles: ['@tsparticles/react', '@tsparticles/slim'],
+        },
+      },
+    },
   },
 });

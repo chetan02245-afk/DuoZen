@@ -3,12 +3,18 @@ services:
     name: duozen
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run db:generate && npm run build --workspace=@duozen/shared && npm run build --workspace=@duozen/web && npm run build --workspace=@duozen/api
-    startCommand: npx --workspace=@duozen/api prisma db push --skip-generate && npm run db:seed && npm run start --workspace=@duozen/api
+    buildCommand: npm install --include=dev && npm run db:generate && npm run build --workspace=@duozen/shared && npm run build --workspace=@duozen/web && npm run build --workspace=@duozen/api
+    startCommand: npm run db:push --workspace=@duozen/api -- --skip-generate && npm run db:seed && npm run start --workspace=@duozen/api
     healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
       - key: NODE_ENV
         value: production
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=384"
       - key: SERVE_WEB
         value: "true"
       - key: ENABLE_LOCAL_AUTH
