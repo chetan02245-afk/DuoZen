@@ -100,6 +100,29 @@ export async function startGameSession(params: {
     throw new Error('Active duo connection not found for user');
   }
 
+  // Enforce strictly ONE active session for a game (join existing if already active)
+  const existingSame = await prisma.gameSession.findFirst({
+    where: {
+      duoId: duo.id,
+      gameType: params.gameType,
+      status: 'active',
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (existingSame) {
+    return getGameSessionState(existingSame.id, params.userId);
+  }
+
+  // Close any other lingering active sessions so only one shared session is active at a time
+  await prisma.gameSession.updateMany({
+    where: {
+      duoId: duo.id,
+      status: 'active',
+    },
+    data: { status: 'abandoned' },
+  });
+
   let questionIds: string[] = [];
 
   if (params.gameType === 'daily_drop') {
@@ -611,4 +634,50 @@ export async function advanceGameRound(
   });
 
   return nextState;
+}
+
+export async function getActiveGameSessionForUser(
+  userId: string
+): Promise<GameSessionStateDTO | null> {
+  const duo = await prisma.duoConnection.findFirst({
+    where: {
+      status: 'active',
+      OR: [{ user1Id: userId }, { user2Id: userId }],
+    },
+    select: { id: true },
+  });
+  if (!duo) return null;
+
+  const active = await prisma.gameSession.findFirst({
+    where: {
+      duoId: duo.id,
+      status: 'active',
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: { id: true },
+  });
+
+  if (!active) return null;
+  return getGameSessionState(active.id, userId);
+}
+
+export async function endGameSession(sessionId: string, userId: string): Promise<void> {
+  const session = await prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    include: { duo: true },
+  });
+  if (!session) return;
+  if (session.duo.user1Id !== userId && session.duo.user2Id !== userId) {
+    throw new Error('Forbidden');
+  }
+
+  if (session.status === 'active') {
+    await prisma.gameSession.update({
+      where: { id: session.id },
+      data: { status: 'abandoned' },
+    });
+  }
+
+  emitToSession(session.id, 'game:session_ended', { sessionId: session.id, endedBy: userId });
+  emitToDuo(session.duoId, 'game:session_ended', { sessionId: session.id, endedBy: userId });
 }

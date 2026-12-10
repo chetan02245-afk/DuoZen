@@ -68,6 +68,7 @@ export async function initializeSocketServer(httpServer: HttpServer): Promise<Se
       });
 
       if (activeDuo) {
+        socket.data.duoId = activeDuo.id;
         await socket.join(`duo:${activeDuo.id}`);
         io.to(`duo:${activeDuo.id}`).emit('presence:update', {
           userId,
@@ -103,6 +104,28 @@ export async function initializeSocketServer(httpServer: HttpServer): Promise<Se
       if (!payload?.sessionId || typeof payload.isTyping !== 'boolean') return;
       socket.to(`session:${payload.sessionId}`).emit('typing:status', {
         sessionId: payload.sessionId,
+        userId,
+        isTyping: payload.isTyping,
+      });
+    });
+
+    socket.on('chat:typing', async (payload: { duoId?: string; isTyping?: boolean }) => {
+      if (typeof payload?.isTyping !== 'boolean') return;
+      let duoId = (socket.data.duoId as string | undefined) ?? payload.duoId;
+      if (!duoId) {
+        const activeDuo = await prisma.duoConnection.findFirst({
+          where: {
+            status: 'active',
+            OR: [{ user1Id: userId }, { user2Id: userId }],
+          },
+          select: { id: true },
+        });
+        duoId = activeDuo?.id;
+        if (duoId) socket.data.duoId = duoId;
+      }
+      if (!duoId) return;
+      socket.to(`duo:${duoId}`).emit('chat:typing', {
+        duoId,
         userId,
         isTyping: payload.isTyping,
       });

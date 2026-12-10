@@ -109,10 +109,17 @@ export function GameArena({
       }
     };
 
+    const handleSessionEnded = (payload: { sessionId: string }) => {
+      if (payload.sessionId !== sessionId) return;
+      pushToast('Session Ended', 'The shared game room was closed.', 'info');
+      onExit();
+    };
+
     sock.on('game:partner_locked', handlePartnerLocked);
     sock.on('game:reveal', handleReveal);
     sock.on('game:round_advanced', handleRoundAdvanced);
     sock.on('typing:status', handleTyping);
+    sock.on('game:session_ended', handleSessionEnded);
 
     return () => {
       sock.emit('session:leave', sessionId);
@@ -120,8 +127,9 @@ export function GameArena({
       sock.off('game:reveal', handleReveal);
       sock.off('game:round_advanced', handleRoundAdvanced);
       sock.off('typing:status', handleTyping);
+      sock.off('game:session_ended', handleSessionEnded);
     };
-  }, [fetchState, refreshDuo, sessionId, user?.id]);
+  }, [fetchState, onExit, pushToast, refreshDuo, sessionId, user?.id]);
 
   // Auto-save timestamp heartbeat every 30s in memory for Beyond Small Talk (never localStorage)
   useEffect(() => {
@@ -263,6 +271,19 @@ export function GameArena({
     }, 1500);
   };
 
+  const handleEndSession = async () => {
+    if (!session) return;
+    try {
+      await apiFetch('/api/game/end', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: session.id }),
+      });
+    } catch {
+      // ignore if already ended
+    }
+    onExit();
+  };
+
   if (loading || !session || !currentQ || !user) {
     return <LoadingRing label="Encrypting & syncing game room..." />;
   }
@@ -394,14 +415,23 @@ export function GameArena({
       <ParticleBurst active={burstActive} />
 
       <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--dz-muted)] hover:bg-[var(--dz-surface)] hover:text-[var(--dz-text)]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Exit Room</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExit}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--dz-muted)] hover:bg-[var(--dz-surface)] hover:text-[var(--dz-text)]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleEndSession}
+            className="rounded-xl border border-rose-500/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/15"
+          >
+            End Game
+          </button>
+        </div>
 
         <div className="flex items-center gap-2 text-xs font-medium text-[var(--dz-muted)]">
           <Lock className="h-3.5 w-3.5 text-[#c77dff]" />

@@ -1,25 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   ChevronLeft,
   ChevronRight,
   Gamepad2,
   Home,
+  MessageCircleHeart,
   User,
   WifiOff,
 } from 'lucide-react';
 import { TRANSLATIONS } from '@duozen/shared';
 import { useAuth } from '../context/AuthContext';
 
-export type NavTab = 'home' | 'play' | 'activity' | 'profile';
+export type NavTab = 'home' | 'play' | 'chat' | 'profile';
 
 export function LayoutShell({
   activeTab,
   onSelectTab,
+  unreadChatCount = 0,
   children,
 }: {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  unreadChatCount?: number;
   children: React.ReactNode;
 }) {
   const { user, duo } = useAuth();
@@ -40,10 +42,15 @@ export function LayoutShell({
   const lang = user?.preferences.lang ?? 'en';
   const t = TRANSLATIONS[lang];
 
-  const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  const navItems: {
+    id: NavTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }[] = [
     { id: 'home', label: t.navHome, icon: Home },
     { id: 'play', label: t.navPlay, icon: Gamepad2 },
-    { id: 'activity', label: t.navActivity, icon: Activity },
+    { id: 'chat', label: t.navChat, icon: MessageCircleHeart, badge: unreadChatCount },
     { id: 'profile', label: t.navProfile, icon: User },
   ];
 
@@ -87,14 +94,21 @@ export function LayoutShell({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-medium transition ${
+                  className={`flex items-center justify-between rounded-2xl px-3.5 py-3 text-sm font-medium transition ${
                     active
                       ? 'bg-gradient-to-r from-[#9d4edd]/25 to-[#ff79c6]/15 text-[var(--dz-text)] border border-[#c77dff]/40'
                       : 'text-[var(--dz-muted)] hover:bg-[var(--dz-surface-2)] hover:text-[var(--dz-text)]'
                   }`}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-[#c77dff]' : ''}`} />
-                  {!collapsed ? <span>{item.label}</span> : null}
+                  <span className="flex items-center gap-3">
+                    <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-[#c77dff]' : ''}`} />
+                    {!collapsed ? <span>{item.label}</span> : null}
+                  </span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="rounded-full bg-[#ff79c6] px-2 py-0.5 text-[10px] font-bold text-white">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -152,11 +166,14 @@ export function LayoutShell({
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
+              className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
                 active ? 'text-[#c77dff]' : 'text-[var(--dz-muted)]'
               }`}
             >
               <Icon className="h-5 w-5" />
+              {item.badge && item.badge > 0 ? (
+                <span className="absolute top-1 right-6 h-2 w-2 rounded-full bg-[#ff79c6]" />
+              ) : null}
               <span>{item.label}</span>
             </button>
           );

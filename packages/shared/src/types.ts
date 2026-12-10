@@ -138,3 +138,21 @@ export interface SocketTypingPayload {
   userId: string;
   isTyping: boolean;
 }
+
+export interface ChatMessageDTO {
+  id: string;
+  duoId: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  reaction: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface SocketChatTypingPayload {
+  duoId: string;
+  userId: string;
+  isTyping: boolean;
+}
+

@@ -76,6 +76,15 @@ export const sendReactionSchema = z.object({
   questionId: z.string().min(2).max(64).optional(),
 });
 
+export const sendChatMessageSchema = z.object({
+  content: z.string().trim().min(1, 'Message cannot be empty').max(2000, 'Message is too long'),
+});
+
+export const reactChatMessageSchema = z.object({
+  messageId: z.string().uuid(),
+  emoji: z.string().min(1).max(16),
+});
+
 export const advanceRoundSchema = z.object({
   sessionId: z.string().uuid(),
 });

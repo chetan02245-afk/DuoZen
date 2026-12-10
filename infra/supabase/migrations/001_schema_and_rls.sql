@@ -13,6 +13,7 @@ ALTER TABLE daily_activities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE refresh_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
 
 -- Helper function: maps Supabase JWT / session claim app.current_user_id or auth.uid() to UUID
 CREATE OR REPLACE FUNCTION public.duozen_current_user_id() RETURNS uuid AS $$
@@ -122,3 +123,25 @@ DROP POLICY IF EXISTS refresh_tokens_own ON refresh_tokens;
 CREATE POLICY refresh_tokens_own ON refresh_tokens
   FOR ALL
   USING (user_id = public.duozen_current_user_id());
+
+-- 9. chat_messages: only active duo members can read/insert
+DROP POLICY IF EXISTS chat_messages_duo_access ON chat_messages;
+CREATE POLICY chat_messages_duo_access ON chat_messages
+  FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM duo_connections d
+      WHERE d.id = chat_messages.duo_id
+        AND d.status = 'active'
+        AND (d.user1_id = public.duozen_current_user_id() OR d.user2_id = public.duozen_current_user_id())
+    )
+  )
+  WITH CHECK (
+    sender_id = public.duozen_current_user_id()
+    AND EXISTS (
+      SELECT 1 FROM duo_connections d
+      WHERE d.id = chat_messages.duo_id
+        AND d.status = 'active'
+        AND (d.user1_id = public.duozen_current_user_id() OR d.user2_id = public.duozen_current_user_id())
+    )
+  );

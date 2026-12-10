@@ -10,6 +10,8 @@ import { trackEvent } from '../lib/posthog.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
   advanceGameRound,
+  endGameSession,
+  getActiveGameSessionForUser,
   getGameSessionState,
   startGameSession,
   submitGameAnswer,
@@ -126,6 +128,33 @@ export function createGameRouter(): Router {
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Unable to advance round',
+      });
+    }
+  });
+
+  router.get('/active', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const session = await getActiveGameSessionForUser(req.user!.sub);
+      res.json({ session });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to check active session',
+      });
+    }
+  });
+
+  router.post('/end', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const parsed = advanceRoundSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid session ID' });
+      return;
+    }
+    try {
+      await endGameSession(parsed.data.sessionId, req.user!.sub);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(403).json({
+        error: err instanceof Error ? err.message : 'Unable to end session',
       });
     }
   });

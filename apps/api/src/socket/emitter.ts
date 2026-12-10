@@ -21,3 +21,15 @@ export function emitToSession(sessionId: string, event: string, payload: unknown
 export function emitToUser(userId: string, event: string, payload: unknown): void {
   ioInstance?.to(`user:${userId}`).emit(event, payload);
 }
+
+export function joinUsersToDuoRoom(userIds: string[], duoId: string): void {
+  if (!ioInstance) return;
+  for (const uid of userIds) {
+    ioInstance.in(`user:${uid}`).socketsJoin(`duo:${duoId}`);
+  }
+}
+
+export function removeDuoRoom(duoId: string): void {
+  if (!ioInstance) return;
+  ioInstance.in(`duo:${duoId}`).socketsLeave(`duo:${duoId}`);
+}

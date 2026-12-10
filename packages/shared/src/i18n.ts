@@ -6,7 +6,7 @@ export const TRANSLATIONS: Record<
     tagline: string;
     navHome: string;
     navPlay: string;
-    navActivity: string;
+    navChat: string;
     navProfile: string;
     waitingForPartner: string;
     bothRevealed: string;
@@ -20,7 +20,7 @@ export const TRANSLATIONS: Record<
     tagline: 'A quiet space for two.',
     navHome: 'Home',
     navPlay: 'Play',
-    navActivity: 'Activity',
+    navChat: 'Chat',
     navProfile: 'Profile',
     waitingForPartner: 'Locked in. Waiting for your person...',
     bothRevealed: 'Both answers are in',
@@ -33,7 +33,7 @@ export const TRANSLATIONS: Record<
     tagline: 'दो लोगों के लिए एक निजी, सुकून भरी दुनिया।',
     navHome: 'होम',
     navPlay: 'खेलें',
-    navActivity: 'गतिविधि',
+    navChat: 'चैट',
     navProfile: 'प्रोफ़ाइल',
     waitingForPartner: 'आपका जवाब सुरक्षित है। साथी के जवाब का इंतज़ार...',
     bothRevealed: 'दोनों के जवाब सामने हैं',

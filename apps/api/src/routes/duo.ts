@@ -10,12 +10,41 @@ import { generateBase58Code } from '../lib/crypto.js';
 import { createPrivateAvatarReadUrl } from '../lib/r2.js';
 import { writeAuditLog } from '../lib/audit.js';
 import { trackEvent } from '../lib/posthog.js';
-import { emitToDuo, emitToUser } from '../socket/emitter.js';
+import { emitToDuo, emitToUser, joinUsersToDuoRoom, removeDuoRoom } from '../socket/emitter.js';
 import { sendFcmPush } from '../lib/firebase.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 
 export function createDuoRouter(): Router {
   const router = Router();
+
+  router.get('/my-invite', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const userId = req.user!.sub;
+    const invite = await prisma.invitation.findFirst({
+      where: {
+        createdBy: userId,
+        used: false,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!invite) {
+      res.json({ invitation: null });
+      return;
+    }
+
+    res.json({
+      invitation: {
+        id: invite.id,
+        code: invite.code,
+        createdBy: invite.createdBy,
+        connectionType: invite.connectionType,
+        expiresAt: invite.expiresAt.toISOString(),
+        used: invite.used,
+        usedBy: invite.usedBy,
+      },
+    });
+  });
 
   router.post('/generate-invite', requireAuth, async (req: AuthenticatedRequest, res) => {
     const parsed = generateInviteSchema.safeParse(req.body ?? {});
@@ -25,6 +54,7 @@ export function createDuoRouter(): Router {
     }
 
     const userId = req.user!.sub;
+    const forceNew = Boolean((req.body as { forceNew?: boolean } | undefined)?.forceNew);
 
     // Ensure user doesn't already have an active duo
     const activeDuo = await prisma.duoConnection.findFirst({
@@ -37,6 +67,38 @@ export function createDuoRouter(): Router {
       res.status(409).json({ error: 'You already have an active duo connection' });
       return;
     }
+
+    if (!forceNew) {
+      const existingInvite = await prisma.invitation.findFirst({
+        where: {
+          createdBy: userId,
+          used: false,
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (existingInvite && existingInvite.connectionType === parsed.data.connectionType) {
+        res.status(200).json({
+          invitation: {
+            id: existingInvite.id,
+            code: existingInvite.code,
+            createdBy: existingInvite.createdBy,
+            connectionType: existingInvite.connectionType,
+            expiresAt: existingInvite.expiresAt.toISOString(),
+            used: existingInvite.used,
+            usedBy: existingInvite.usedBy,
+          },
+        });
+        return;
+      }
+    }
+
+    // Expire any older unused invites by this user before creating a fresh one
+    await prisma.invitation.updateMany({
+      where: { createdBy: userId, used: false, expiresAt: { gt: new Date() } },
+      data: { expiresAt: new Date() },
+    });
 
     // Generate unique 8-char Base58 code with 72h TTL
     let code = generateBase58Code(8);
@@ -108,9 +170,23 @@ export function createDuoRouter(): Router {
         OR: [{ user1Id: invite.createdBy }, { user2Id: invite.createdBy }],
       },
     });
+    const viewerActiveDuo = await prisma.duoConnection.findFirst({
+      where: {
+        status: 'active',
+        OR: [{ user1Id: req.user!.sub }, { user2Id: req.user!.sub }],
+      },
+    });
+
+    let reason: string | null = null;
+    if (invite.createdBy === req.user!.sub) reason = 'This is your own invite code. Share it with your partner.';
+    else if (invite.used) reason = 'This invite code has already been used.';
+    else if (expired) reason = 'This invite code has expired.';
+    else if (creatorActiveDuo) reason = 'The invite creator is already connected with someone.';
+    else if (viewerActiveDuo) reason = 'Your account already has an active duo connection.';
 
     res.json({
-      valid: !invite.used && !expired && !creatorActiveDuo && invite.createdBy !== req.user!.sub,
+      valid: !reason,
+      reason,
       used: invite.used,
       expired,
       creatorHasActiveDuo: Boolean(creatorActiveDuo),
@@ -220,9 +296,16 @@ export function createDuoRouter(): Router {
         properties: { connectionType: outcome.duo.connectionType },
       });
 
+      // Immediately bind both users' open sockets to the new duo room
+      joinUsersToDuoRoom([outcome.creator.id, accepterId], outcome.duo.id);
+
       emitToUser(outcome.creator.id, 'duo:connected', {
         duoId: outcome.duo.id,
         partnerName: outcome.accepterName,
+      });
+      emitToUser(accepterId, 'duo:connected', {
+        duoId: outcome.duo.id,
+        partnerName: outcome.creator.displayName,
       });
 
       const prefs = outcome.creator.preferences as { notif?: boolean } | null;
@@ -334,8 +417,11 @@ export function createDuoRouter(): Router {
       return;
     }
 
-    // Atomic wipe of all shared game sessions and answers + status set to blocked
+    // Atomic wipe of all shared chat messages, game sessions, and answers + status set to blocked
     await prisma.$transaction(async (tx) => {
+      await tx.chatMessage.deleteMany({
+        where: { duoId: duo.id },
+      });
       await tx.gameSession.deleteMany({
         where: { duoId: duo.id },
       });
@@ -365,6 +451,7 @@ export function createDuoRouter(): Router {
     });
 
     emitToDuo(duo.id, 'duo:blocked', { duoId: duo.id });
+    removeDuoRoom(duo.id);
 
     res.json({ ok: true, wiped: true });
   });

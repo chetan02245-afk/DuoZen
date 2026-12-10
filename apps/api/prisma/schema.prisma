@@ -63,6 +63,7 @@ model User {
   createdInvites  Invitation[]    @relation("InviteCreator")
   usedInvites     Invitation[]    @relation("InviteUser")
   gameAnswers     GameAnswer[]
+  chatMessages    ChatMessage[]
   auditLogs       AuditLog[]
   refreshTokens   RefreshToken[]
 
@@ -100,6 +101,7 @@ model DuoConnection {
   user1        User          @relation("DuoUser1", fields: [user1Id], references: [id], onDelete: Cascade)
   user2        User          @relation("DuoUser2", fields: [user2Id], references: [id], onDelete: Cascade)
   gameSessions GameSession[]
+  chatMessages ChatMessage[]
 
   @@unique([user1Id, user2Id])
   @@index([user1Id])
@@ -202,4 +204,20 @@ model AuditLog {
   @@index([userId, timestamp])
   @@index([action, timestamp])
   @@map("audit_log")
+}
+
+model ChatMessage {
+  id        String    @id @default(uuid()) @db.Uuid
+  duoId     String    @map("duo_id") @db.Uuid
+  senderId  String    @map("sender_id") @db.Uuid
+  content   String
+  reaction  String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  duo    DuoConnection @relation(fields: [duoId], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([duoId, createdAt])
+  @@map("chat_messages")
 }

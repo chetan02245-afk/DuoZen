@@ -13,6 +13,7 @@ import { createGameRouter } from './routes/game.js';
 import { createReactionRouter } from './routes/reaction.js';
 import { createDailyRouter } from './routes/daily.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createChatRouter } from './routes/chat.js';
 import type { verifyFirebaseIdToken } from './lib/firebase.js';
 
 export interface AppDependencies {
@@ -99,6 +100,11 @@ export function createApp(deps: AppDependencies = {}) {
     '/api/daily',
     createRedisRateLimiter({ windowSeconds: 60, maxRequests: maxPerMin, prefix: 'daily' }),
     createDailyRouter()
+  );
+  app.use(
+    '/api/chat',
+    createRedisRateLimiter({ windowSeconds: 60, maxRequests: maxPerMin * 4, prefix: 'chat' }),
+    createChatRouter()
   );
   app.use(
     '/api/admin',

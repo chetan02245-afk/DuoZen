@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Copy, Link2, Sparkles, UserPlus } from 'lucide-react';
+import { Check, Copy, Link2, RefreshCw, Sparkles, UserPlus } from 'lucide-react';
 import type { ConnectionType, InvitationDTO } from '@duozen/shared';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,14 @@ const CONNECTION_TYPES: { id: ConnectionType; label: string }[] = [
   { id: 'other', label: 'Other Close Bond' },
 ];
 
+function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  const urlMatch = trimmed.match(/\/invite\/([1-9A-HJ-NP-Za-km-z]{8})(?:[/?#]|$)/);
+  if (urlMatch?.[1]) return urlMatch[1];
+  const tokenMatch = trimmed.match(/([1-9A-HJ-NP-Za-km-z]{8})$/);
+  return tokenMatch?.[1] ?? trimmed;
+}
+
 export function InviteGate() {
   const { refreshDuo } = useAuth();
   const { pushToast } = useToast();
@@ -23,51 +31,71 @@ export function InviteGate() {
   const [codeInput, setCodeInput] = useState('');
   const [invitePreview, setInvitePreview] = useState<{
     valid: boolean;
+    reason?: string | null;
     creator: { displayName: string };
     connectionType: string;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Auto-detect /invite/CODE in URL
+  // Restore any existing active invite created by this user + extract URL/pending invite
   useEffect(() => {
-    const match = window.location.pathname.match(/^\/invite\/([A-Za-z0-9]{8})$/);
-    if (match?.[1]) {
-      setCodeInput(match[1]);
+    apiFetch<{ invitation: InvitationDTO | null }>('/api/duo/my-invite')
+      .then((res) => {
+        if (res.invitation) setInvite(res.invitation);
+      })
+      .catch(() => {});
+
+    const pathMatch = window.location.pathname.match(/^\/invite\/([A-Za-z0-9]{8})$/);
+    const pending = window.sessionStorage.getItem('duozen_pending_invite');
+    const found = pathMatch?.[1] ?? pending;
+    if (found) {
+      setCodeInput(found);
+      window.sessionStorage.removeItem('duozen_pending_invite');
     }
   }, []);
 
+  const normalizedCode = extractInviteCode(codeInput);
+
   useEffect(() => {
-    if (codeInput.trim().length !== 8) {
+    if (normalizedCode.length !== 8) {
       setInvitePreview(null);
       return;
     }
     let active = true;
     apiFetch<{
       valid: boolean;
+      reason?: string | null;
       creator: { displayName: string };
       connectionType: string;
-    }>(`/api/duo/invite/${codeInput.trim()}`)
+    }>(`/api/duo/invite/${normalizedCode}`)
       .then((res) => {
         if (active) setInvitePreview(res);
       })
       .catch(() => {
-        if (active) setInvitePreview(null);
+        if (active) {
+          setInvitePreview({
+            valid: false,
+            reason: 'No invitation found with that 8-character code.',
+            creator: { displayName: '' },
+            connectionType: 'friends',
+          });
+        }
       });
     return () => {
       active = false;
     };
-  }, [codeInput]);
+  }, [normalizedCode]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (forceNew = false) => {
     setBusy(true);
     try {
       const res = await apiFetch<{ invitation: InvitationDTO }>('/api/duo/generate-invite', {
         method: 'POST',
-        body: JSON.stringify({ connectionType }),
+        body: JSON.stringify({ connectionType, forceNew }),
       });
       setInvite(res.invitation);
-      pushToast('Invite Ready', 'Code expires in 72 hours.', 'success');
+      pushToast('Invite Ready', 'Share the code or link with your person.', 'success');
     } catch (err) {
       pushToast('Invite Error', err instanceof Error ? err.message : 'Failed to generate code', 'error');
     } finally {
@@ -75,20 +103,22 @@ export function InviteGate() {
     }
   };
 
-  const handleCopy = async () => {
+  const handleCopy = async (mode: 'code' | 'link') => {
     if (!invite) return;
-    const shareUrl = `${window.location.origin}/invite/${invite.code}`;
-    await navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    const text =
+      mode === 'code' ? invite.code : `${window.location.origin}/invite/${invite.code}`;
+    await navigator.clipboard.writeText(text);
+    setCopied(mode);
+    window.setTimeout(() => setCopied(null), 2000);
   };
 
   const handleAccept = async () => {
+    if (normalizedCode.length !== 8) return;
     setBusy(true);
     try {
       await apiFetch('/api/duo/accept-invite', {
         method: 'POST',
-        body: JSON.stringify({ code: codeInput.trim(), connectionType }),
+        body: JSON.stringify({ code: normalizedCode, connectionType }),
       });
       window.history.replaceState({}, '', '/');
       await refreshDuo();
@@ -114,7 +144,7 @@ export function InviteGate() {
           </div>
           <div>
             <h2 className="font-heading text-lg font-bold">Invite Your Person</h2>
-            <p className="text-xs text-[var(--dz-muted)]">8-character private Base58 code (72h TTL)</p>
+            <p className="text-xs text-[var(--dz-muted)]">8-character private code (72h TTL)</p>
           </div>
         </div>
 
@@ -147,20 +177,48 @@ export function InviteGate() {
             >
               {invite.code}
             </p>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--dz-surface-2)] px-3.5 py-2 text-xs font-medium text-[var(--dz-text)] hover:bg-[#9d4edd]/30"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Link Copied' : 'Copy Invite Link'}</span>
-            </button>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopy('code')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--dz-surface-2)] px-3 py-2 text-xs font-medium text-[var(--dz-text)] hover:bg-[#9d4edd]/30"
+              >
+                {copied === 'code' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>{copied === 'code' ? 'Code Copied' : 'Copy Code'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopy('link')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--dz-surface-2)] px-3 py-2 text-xs font-medium text-[var(--dz-text)] hover:bg-[#9d4edd]/30"
+              >
+                {copied === 'link' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                <span>{copied === 'link' ? 'Link Copied' : 'Copy Link'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleGenerate(true)}
+                title="Generate a fresh code"
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--dz-border)] px-3 py-2 text-xs font-medium text-[var(--dz-muted)] hover:text-[var(--dz-text)]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>New</span>
+              </button>
+            </div>
           </div>
         ) : (
           <button
             type="button"
             disabled={busy}
-            onClick={handleGenerate}
+            onClick={() => handleGenerate(false)}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#9d4edd] to-[#ff79c6] py-3 text-sm font-semibold text-white shadow-lg disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4" />
@@ -177,39 +235,44 @@ export function InviteGate() {
           </div>
           <div>
             <h2 className="font-heading text-lg font-bold">Have an Invite Code?</h2>
-            <p className="text-xs text-[var(--dz-muted)]">Connect across any device or timezone</p>
+            <p className="text-xs text-[var(--dz-muted)]">Paste the 8-char code or full invite link</p>
           </div>
         </div>
 
         <div className="mt-5">
           <label className="block text-xs font-medium text-[var(--dz-muted)]">
-            Enter 8-Character Code
+            Invite Code or Link
           </label>
           <input
             type="text"
-            maxLength={8}
             value={codeInput}
-            onChange={(e) => setCodeInput(e.target.value.trim())}
-            placeholder="e.g. 2A9kLmNp"
+            onChange={(e) => setCodeInput(e.target.value)}
+            placeholder="e.g. 2A9kLmNp or invite URL"
             data-testid="accept-invite-input"
-            className="mt-2 w-full rounded-2xl border border-[var(--dz-border)] bg-[var(--dz-bg)]/70 px-4 py-3 text-center font-mono text-lg tracking-[0.2em] outline-none focus:border-[#c77dff]"
+            className="mt-2 w-full rounded-2xl border border-[var(--dz-border)] bg-[var(--dz-bg)]/70 px-4 py-3 text-center font-mono text-base tracking-[0.12em] outline-none focus:border-[#c77dff]"
           />
         </div>
 
         {invitePreview ? (
-          <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+          <div
+            className={`mt-4 rounded-2xl border px-4 py-3 text-xs ${
+              invitePreview.valid
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+            }`}
+          >
             {invitePreview.valid
-              ? `Invite from ${invitePreview.creator.displayName} (${invitePreview.connectionType.replace('_', ' ')})`
-              : 'This invite code is expired, already used, or unavailable.'}
+              ? `Ready to connect with ${invitePreview.creator.displayName} (${invitePreview.connectionType.replace('_', ' ')})`
+              : invitePreview.reason ?? 'This invite code is unavailable.'}
           </div>
         ) : null}
 
         <button
           type="button"
-          disabled={busy || codeInput.trim().length !== 8}
+          disabled={busy || normalizedCode.length !== 8 || (invitePreview !== null && !invitePreview.valid)}
           onClick={handleAccept}
           data-testid="accept-invite-btn"
-          className="mt-6 w-full rounded-2xl border border-[#c77dff]/40 bg-[var(--dz-surface-2)] py-3 text-sm font-semibold text-[var(--dz-text)] transition hover:bg-[#9d4edd] hover:text-white disabled:opacity-40"
+          className="mt-6 w-full rounded-2xl bg-gradient-to-r from-[#9d4edd] to-[#ff79c6] py-3 text-sm font-semibold text-white shadow-lg transition hover:opacity-95 disabled:opacity-40"
         >
           {busy ? 'Connecting...' : 'Connect Duo'}
         </button>
